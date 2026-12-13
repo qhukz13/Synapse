@@ -45,6 +45,8 @@ import { SynapseMark } from "./design/SynapseMark";
 
 import "./workspace.css";
 
+const StudyFile = lazy(() => import("./StudyFile"));
+const PdfReader = lazy(() => import("./PdfReader"));
 const MarkdownView = lazy(() => import("./markdown/MarkdownView"));
 const Editor = lazy(() => import("./Editor"));
 const client = new QueryClient();
@@ -126,7 +128,7 @@ function Layout() {
         </Link>
         <Link to="/review">
           <BookmarkCheck />
-          Review
+          Review <DueBadge />
         </Link>
         <Link to="/stats">
           <ChartColumn /> Statistics
@@ -2007,10 +2009,7 @@ function ReviewQueuePanel({
               Review note
               <textarea name="note" maxLength={2000} />
             </label>
-            <label>
-              Review again on
-              <input type="date" name="next" />
-            </label>
+            <ReviewDate label="Review again on" name="next" />
             <small>
               Leave the date blank to finish without scheduling another review.
             </small>
@@ -2123,11 +2122,78 @@ function ReviewQueuePanel({
     </section>
   );
 }
+function DueBadge() {
+  const today = query<{ today: string }>("stats/study", true, 30000).data
+    ?.today;
+  const queue = query<ReviewItem[]>("reviews", true, 30000);
+  const count = queue.data?.filter(
+    (item) => today && item.dueDate && item.dueDate <= today,
+  ).length;
+  return count ? (
+    <span className="due-badge" aria-label={count + " due"}>
+      {count}
+    </span>
+  ) : null;
+}
+function ReviewDate({
+  label,
+  name,
+  value,
+  onChange,
+}: {
+  label: string;
+  name?: string;
+  value?: string;
+  onChange?: (date: string) => void;
+}) {
+  const today = query<{ today: string }>("stats/study", true, 30000).data
+    ?.today;
+  const [date, setDate] = useState("");
+  const change = onChange ?? setDate;
+  function choose(days: number) {
+    if (!today) return;
+    const d = new Date(today + "T00:00:00Z");
+    if (days === 30) {
+      const day = d.getUTCDate();
+      d.setUTCMonth(d.getUTCMonth() + 2, 0);
+      d.setUTCDate(Math.min(day, d.getUTCDate()));
+    } else d.setUTCDate(d.getUTCDate() + days);
+    change(d.toISOString().slice(0, 10));
+  }
+  return (
+    <div className="review-date">
+      <label>
+        {label}
+        <input
+          type="date"
+          name={name}
+          value={value ?? date}
+          onChange={(e) => change(e.target.value)}
+        />
+      </label>
+      <div>
+        {["Tomorrow", "In 1 week", "In 1 month"].map((title, i) => (
+          <button
+            type="button"
+            disabled={!today}
+            key={title}
+            onClick={() => choose([1, 7, 30][i]!)}
+          >
+            {title}
+          </button>
+        ))}
+        <button type="button" onClick={() => change("")}>
+          No date
+        </button>
+      </div>
+    </div>
+  );
+}
 function TopicReviewAction({ slug }: { slug: string }) {
   const reviews = query<ReviewItem[]>("reviews");
   const [dueDate, setDueDate] = useState("");
   const [message, setMessage] = useState("");
-  const queued = reviews.data?.some((item) => item.slug === slug) ?? false;
+  const queued = reviews.data?.find((item) => item.slug === slug);
   const add = async () => {
     setMessage("");
     try {
@@ -2150,17 +2216,16 @@ function TopicReviewAction({ slug }: { slug: string }) {
   return (
     <div className="topic-review-action">
       {queued ? (
-        <span>In manual review queue</span>
+        <Link to="/review/$itemId" params={{ itemId: queued.id }}>
+          In manual review queue{queued.dueDate ? " · " + queued.dueDate : ""}
+        </Link>
       ) : (
         <>
-          <label>
-            Optional review date{" "}
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(event) => setDueDate(event.target.value)}
-            />
-          </label>
+          <ReviewDate
+            label="Optional review date"
+            value={dueDate}
+            onChange={setDueDate}
+          />
           <button type="button" onClick={() => void add()}>
             Add to review queue
           </button>
@@ -3160,7 +3225,8 @@ type AttachmentRow = {
 };
 function attachmentPreviewKind(name: string) {
   const extension = name.split(".").at(-1)?.toLowerCase() ?? "";
-  if (["png", "jpg", "jpeg", "webp", "gif"].includes(extension)) return "image";
+  if (["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(extension))
+    return "image";
   if (extension === "pdf") return "pdf";
   if (
     [
@@ -3194,9 +3260,11 @@ function attachmentPreviewKind(name: string) {
 }
 function AttachmentPreview({
   attachment,
+  url = `/api/attachments/${encodeURIComponent(attachment.id)}/content`,
   onClose,
 }: {
-  attachment: AttachmentRow;
+  attachment: Pick<AttachmentRow, "id" | "display_name" | "file_kind" | "size">;
+  url?: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -3219,11 +3287,20 @@ function AttachmentPreview({
       return;
     }
     const controller = new AbortController();
-    void fetch(
-      `/api/attachments/${encodeURIComponent(attachment.id)}/content`,
-      { signal: controller.signal },
-    )
+    void fetch(url, {
+      signal: controller.signal,
+      headers: { Range: "bytes=0-2097152" },
+    })
       .then(async (response) => {
+        if (
+          response.status === 416 &&
+          response.headers.get("content-range") === "bytes */0"
+        ) {
+          setLoaded(true);
+          return;
+        }
+        if (Number(response.headers.get("content-length")) > 2097152)
+          throw Error("File exceeds the 2 MiB preview limit.");
         if (!response.ok)
           throw Error("Could not load this attachment preview.");
         setText(await response.text());
@@ -3238,7 +3315,7 @@ function AttachmentPreview({
           );
       });
     return () => controller.abort();
-  }, [attachment.id, attachment.size, kind]);
+  }, [attachment.id, attachment.size, kind, url]);
   return (
     <dialog
       ref={dialog}
@@ -3261,18 +3338,22 @@ function AttachmentPreview({
           <p role="alert">{error}</p>
         ) : kind === "image" ? (
           <img
-            src={`/api/attachments/${encodeURIComponent(attachment.id)}/content`}
+            src={url}
+            onError={() => setError("Image unavailable.")}
             alt={attachment.display_name}
           />
         ) : kind === "pdf" ? (
-          <iframe
-            title={`PDF preview: ${attachment.display_name}`}
-            sandbox="allow-scripts"
-            src={`/api/attachments/${encodeURIComponent(attachment.id)}/content`}
-          />
+          <Suspense fallback={<p>Loading PDF…</p>}>
+            <PdfReader url={url} />
+          </Suspense>
         ) : kind === "text" ? (
           loaded ? (
-            <pre>{text || "(Empty file)"}</pre>
+            <Suspense fallback={<p>Loading preview…</p>}>
+              <StudyFile
+                extension={attachment.file_kind.toLowerCase()}
+                source={text}
+              />
+            </Suspense>
           ) : (
             <p role="status">Loading preview…</p>
           )
@@ -4693,6 +4774,9 @@ function PersonalNotePage() {
   );
 }
 function Library() {
+  const [file, setFile] = useState<{ path: string; size: number } | null>(null);
+  const fileUrl = (path: string) =>
+    "/api/files/" + path.split("/").map(encodeURIComponent).join("/");
   const result = query<{ path: string; size: number }[]>("library");
   return (
     <>
@@ -4700,7 +4784,15 @@ function Library() {
       {result.error && <p role="alert">{result.error.message}</p>}
       <ul className="rows">
         {result.data?.map((f) => (
-          <li key={f.path}>
+          <li className="library-file" key={f.path}>
+            {attachmentPreviewKind(f.path) && (
+              <button
+                aria-label={"Preview " + f.path}
+                onClick={() => setFile(f)}
+              >
+                Preview
+              </button>
+            )}
             <a
               href={
                 "/api/files/" +
@@ -4714,6 +4806,18 @@ function Library() {
           </li>
         ))}
       </ul>
+      {file && (
+        <AttachmentPreview
+          url={fileUrl(file.path)}
+          attachment={{
+            id: file.path,
+            display_name: file.path,
+            file_kind: file.path.split(".").at(-1)!,
+            size: file.size,
+          }}
+          onClose={() => setFile(null)}
+        />
+      )}
     </>
   );
 }

@@ -785,3 +785,42 @@ test("statistics calendar and CSV use recorded days", async ({ page }) => {
     "Completed sessions by length",
   );
 });
+
+test("previews notebook cells without running output scripts", async ({
+  page,
+}) => {
+  const vault = await isolatedBrowserVault();
+  await writeFile(
+    join(vault, "15 - Notebooks", "preview.ipynb"),
+    JSON.stringify({
+      cells: [
+        { cell_type: "markdown", source: ["## Recall model"] },
+        {
+          cell_type: "code",
+          source: ["print(42)"],
+          outputs: [
+            { text: ["42"] },
+            {
+              data: {
+                "text/html":
+                  "<script>document.body.innerText='executed'</script><b>Saved result</b>",
+              },
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  await page.goto("/library");
+  await page.getByRole("button", { name: /Preview .*preview.ipynb/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: "Recall model" }),
+  ).toBeVisible();
+  await expect(dialog).toContainText("print(42)");
+  await expect(dialog.frameLocator("iframe").locator("body")).toHaveText(
+    "Saved result",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});

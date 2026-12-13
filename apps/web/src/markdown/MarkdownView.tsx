@@ -46,7 +46,7 @@ const schema: NonNullable<Parameters<typeof rehypeSanitize>[0]> = {
 };
 
 type Lines = Awaited<ReturnType<typeof highlight>>;
-function CodeBlock({ language, code }: { language: string; code: string }) {
+export function CodeBlock({ language, code }: { language: string; code: string }) {
   const [lines, setLines] = useState<Lines>();
   useEffect(() => {
     let current = true;

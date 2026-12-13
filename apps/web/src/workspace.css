@@ -2109,3 +2109,68 @@ summary small {
 .review-queue-list li > div:first-child > a {
   display: block;
 }
+.library-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 6px;
+}
+.library-file a {
+  min-width: 0;
+}
+.notebook-cell {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-1);
+}
+.notebook-cell small {
+  color: var(--fg-3);
+  font-family: var(--font-code);
+}
+.notebook-cell iframe {
+  height: 240px;
+}
+.data-preview {
+  border-collapse: collapse;
+  font: 13px var(--font-code);
+  width: 100%;
+}
+.data-preview td,
+.data-preview th {
+  border: 1px solid var(--border-2);
+  padding: 7px 10px;
+  text-align: left;
+  white-space: pre;
+}
+.data-preview th {
+  background: var(--bg-2);
+  position: sticky;
+  top: 0;
+}
+.due-badge {
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--bg-0);
+  padding: 0 6px;
+  font-size: 12px;
+}
+.review-date {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.review-date > div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.review-date > div button {
+  font-size: 0.77rem;
+  padding: 4px 7px;
+}
+.finish-session-dialog .review-date {
+  display: grid;
+  justify-content: stretch;
+}
+.review-date input {
+  margin: 0;
+}
