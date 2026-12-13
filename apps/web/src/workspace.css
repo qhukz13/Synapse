@@ -2174,3 +2174,68 @@ summary small {
 .review-date input {
   margin: 0;
 }
+.studio nav {
+  overflow-y: auto;
+}
+.preferences,
+.studio main,
+.studio main details {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.property-form,
+.property-form > div,
+.reader-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.property-form {
+  display: grid;
+}
+.property-form input {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+}
+.studio:has(.reader-tools [aria-pressed="true"]) {
+  display: block;
+}
+.studio:has(.reader-tools [aria-pressed="true"]) nav,
+.studio
+  main:has(.reader-tools [aria-pressed="true"])
+  > :not(.reader-tools, #lesson-content) {
+  display: none;
+}
+.reader-tools:has([aria-pressed="true"]) {
+  position: sticky;
+  top: 0;
+  background: var(--bg-0);
+  z-index: 3;
+}
+@media (max-width: 767px) {
+  .studio nav {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    justify-content: flex-start;
+  }
+  .studio nav a {
+    min-width: 82px;
+    scroll-snap-align: start;
+  }
+  .topic-attachment-list li,
+  .topic-attachment-actions,
+  .panel-heading {
+    flex-wrap: wrap;
+  }
+  .studio main input,
+  .studio main select,
+  .studio main textarea {
+    max-width: 100%;
+  }
+  .studio main {
+    padding-inline: 14px;
+  }
+}

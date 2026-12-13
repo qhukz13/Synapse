@@ -195,3 +195,30 @@ it("changes review dates and only schedules explicit follow-ups", async () => {
   ]);
   expect((await queue())[0].id).not.toBe(add.json().id);
 });
+
+it("restores recorded statistics and queue from an isolated database backup", async () => {
+  const original = await ctx.app.inject({ url: "/api/stats", headers });
+  const queue = await ctx.app.inject({ url: "/api/reviews", headers });
+  const backup = await ctx.app.inject({
+    method: "POST",
+    url: "/api/settings/backup",
+    headers,
+    payload: {},
+  });
+  expect(backup.statusCode).toBe(200);
+  const dataDir = join(root, "restore");
+  await cp(backup.json().path, join(dataDir, "state.db"));
+  const restored = await createApp(
+    configFrom({ vaultPath: ctx.config.vaultPath, dataDir }),
+  );
+  try {
+    expect(
+      (await restored.app.inject({ url: "/api/stats", headers })).json(),
+    ).toEqual(original.json());
+    expect(
+      (await restored.app.inject({ url: "/api/reviews", headers })).json(),
+    ).toEqual(queue.json());
+  } finally {
+    await restored.app.close();
+  }
+});

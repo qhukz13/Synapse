@@ -3,12 +3,14 @@ import { EditorView, basicSetup } from "codemirror";
 import { markdown } from "@codemirror/lang-markdown";
 
 const Preview = lazy(() => import("./markdown/MarkdownView"));
+import { mergeDraft, savedDrafts, storeDraft, type Draft } from "./drafts";
 interface Props {
+  file: string;
   slug: string;
   title: string;
   source: { text: string; hash: string };
 }
-export default function Editor({ slug, title, source }: Props) {
+export default function Editor({ slug, title, source, file }: Props) {
   const mount = useRef<HTMLDivElement>(null),
     editor = useRef<EditorView | null>(null);
   const [base, setBase] = useState(source),
@@ -20,6 +22,44 @@ export default function Editor({ slug, title, source }: Props) {
     hash: string;
     theirs: string;
   } | null>(null);
+  const [id] = useState(() => crypto.randomUUID());
+  const [recovered, setRecovered] = useState<Draft[]>([]);
+  const [storageError, setStorageError] = useState(false);
+  const newline = useRef(source.text.includes("\r\n") ? "\r\n" : "\n");
+  useEffect(() => {
+    void savedDrafts(file)
+      .then((rows) =>
+        setRecovered(rows.filter((r) => r.id !== id && r.text !== source.text)),
+      )
+      .catch(() => setStorageError(true));
+  }, [file, id]);
+  useEffect(() => {
+    void storeDraft({ id, file, base, text: draft, at: Date.now() }).catch(() =>
+      setStorageError(true),
+    );
+  }, [draft, base, file, id]);
+  function replace(text: string, disk: { text: string; hash: string }) {
+    const view = editor.current;
+    if (!view) return;
+    newline.current = disk.text.includes("\r\n") ? "\r\n" : "\n";
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
+    });
+    setBase(disk);
+    setConflict(null);
+  }
+  function combine() {
+    if (!conflict) return;
+    const merged = mergeDraft(base.text, draft, conflict.theirs);
+    if (merged === null) {
+      setMessage(
+        "Both versions changed the same lines. Compare them before choosing a version.",
+      );
+      return;
+    }
+    replace(merged, { text: conflict.theirs, hash: conflict.hash });
+    setMessage("Independent edits combined. Review the draft before saving.");
+  }
   useEffect(() => {
     if (!mount.current) return;
     const view = new EditorView({
@@ -33,9 +73,7 @@ export default function Editor({ slug, title, source }: Props) {
         EditorView.updateListener.of((update) => {
           if (update.docChanged)
             setDraft(
-              update.state.doc
-                .toString()
-                .replace(/\n/g, base.text.includes("\r\n") ? "\r\n" : "\n"),
+              update.state.doc.toString().replace(/\n/g, newline.current),
             );
         }),
       ],
@@ -79,17 +117,49 @@ export default function Editor({ slug, title, source }: Props) {
   }
   function chooseDisk() {
     if (!conflict || !editor.current) return;
-    const view = editor.current;
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: conflict.theirs },
-    });
-    setBase({ text: conflict.theirs, hash: conflict.hash });
-    setConflict(null);
+    replace(conflict.theirs, { text: conflict.theirs, hash: conflict.hash });
     setMessage("Disk version loaded");
   }
   return (
     <>
       <h1>Edit {title}</h1>
+      {storageError && (
+        <p role="alert">
+          Browser draft storage is unavailable. Save before leaving.
+        </p>
+      )}
+      {recovered.map((row) => (
+        <details key={row.id}>
+          <summary>Recover draft · {new Date(row.at).toLocaleString()}</summary>
+          <pre>{row.text}</pre>
+          <button
+            type="button"
+            disabled={saving || draft !== base.text}
+            onClick={() => {
+              replace(row.text, row.base);
+              if (row.base.hash !== source.hash)
+                setConflict({ hash: source.hash, theirs: source.text });
+              setMessage("Draft recovered for review.");
+            }}
+          >
+            Restore draft
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm("Discard this saved draft?"))
+                void storeDraft({ ...row, text: row.base.text })
+                  .then(() =>
+                    setRecovered((rows) => rows.filter((r) => r.id !== row.id)),
+                  )
+                  .catch(() => setStorageError(true));
+            }}
+          >
+            Discard saved draft
+          </button>
+        </details>
+      ))}
+
       {source.hash !== base.hash && !conflict && (
         <p role="status">The file changed on disk. Your draft is still open.</p>
       )}
@@ -153,6 +223,9 @@ export default function Editor({ slug, title, source }: Props) {
           </details>
           <p>Your draft is still open above.</p>
           <div className="view-controls">
+            <button type="button" onClick={combine}>
+              Merge independent edits
+            </button>
             <button type="button" onClick={chooseDisk}>
               Load disk version
             </button>

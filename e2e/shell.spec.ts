@@ -824,3 +824,92 @@ test("previews notebook cells without running output scripts", async ({
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
+
+test("uses settings, backup, focus mode and guarded properties", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+  await page.getByLabel("Theme").selectOption("light");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Back up database" }).click();
+  await expect(page.getByText(/Database backup saved/)).toBeVisible();
+  await page.goto("/t/linear-regression");
+  await page.getByRole("button", { name: "Focus mode" }).click();
+  await expect(page.locator("#lesson-content")).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByText("Edit properties", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit difficulty" }).click();
+  const field = page.getByLabel("difficulty", { exact: true });
+  const before = await field.inputValue();
+  await field.fill("intermediate");
+  await page.getByRole("button", { name: "Save property" }).click();
+  await expect(page.locator(".note-properties")).toContainText("intermediate");
+  await page.getByText("Edit properties", { exact: true }).click();
+  await page.getByRole("button", { name: "Edit difficulty" }).click();
+  await field.fill(before);
+  await page.getByRole("button", { name: "Save property" }).click();
+  await expect(page.locator(".note-properties")).toContainText(before);
+});
+
+test("recovers a browser draft after reload without writing Markdown", async ({
+  page,
+}) => {
+  await page.goto("/t/linear-regression/edit");
+  const editor = page.getByRole("textbox", { name: "Markdown source" });
+  await editor.press("Control+End");
+  await page.keyboard.insertText("unsaved recovery marker");
+  await expect(editor).toContainText("unsaved recovery marker");
+  await page.reload();
+  await page
+    .getByText(/Recover draft/)
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Restore draft" }).first().click();
+  await editor.press("Control+End");
+  await expect(editor).toContainText("unsaved recovery marker");
+  const note = await (
+    await page.request.get("/api/topics/linear-regression")
+  ).json();
+  expect(note.body).not.toContain("unsaved recovery marker");
+});
+
+test("workspace routes fit the viewport", async ({ page }) => {
+  test.setTimeout(90000);
+  const failures: string[] = [];
+  for (const path of [
+    "/",
+    "/roadmap/tree",
+    "/roadmap/list",
+    "/roadmap/graph",
+    "/search",
+    "/library",
+    "/resources",
+    "/practice",
+    "/notes",
+    "/health",
+    "/review",
+    "/stats",
+    "/sessions",
+    "/t/linear-regression",
+    "/t/linear-regression/edit",
+    "/settings",
+  ]) {
+    await page.goto(path);
+    await page
+      .locator("main :is(h1,h2,input,.cm-editor)")
+      .first()
+      .waitFor({ timeout: 8000 });
+    await page.evaluate(() => document.fonts.ready);
+    if (
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      )
+    )
+      failures.push(path);
+  }
+  expect(failures).toEqual([]);
+});

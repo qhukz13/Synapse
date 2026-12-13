@@ -25,6 +25,65 @@ export function registerEditor(ctx: Context, writer: WriteCoordinator) {
     },
   );
   app.patch<{ Params: { slug: string } }>(
+    "/api/topics/:slug/property",
+    async (request) => {
+      const note = topic(request.params.slug);
+      const field = z
+        .string()
+        .trim()
+        .min(1)
+        .max(500)
+        .regex(/^[^\r\n\0]+$/);
+      const input = z
+        .discriminatedUnion("kind", [
+          z
+            .object({
+              kind: z.literal("scalar"),
+              baseHash: hash,
+              key: z.enum(["domain", "difficulty", "importance", "type"]),
+              value: field,
+              expect: z.string(),
+            })
+            .strict(),
+          z
+            .object({
+              kind: z.literal("list"),
+              baseHash: hash,
+              key: z.enum(["tags", "prerequisites"]),
+              value: z.array(field).max(250),
+              expect: z.array(z.string()),
+            })
+            .strict(),
+        ])
+        .parse(request.body);
+      if (note.fm.error || note.kind === "note" || note.hash !== input.baseHash)
+        throw new WriteError(
+          409,
+          "CONFLICT",
+          "Reload the topic before editing properties.",
+        );
+      return writer.write({
+        trigger: "metadata",
+        path: note.path,
+        baseHash: input.baseHash,
+        op:
+          input.kind === "scalar"
+            ? {
+                type: "setScalar",
+                key: input.key,
+                value: input.value,
+                expect: input.expect,
+              }
+            : {
+                type: "setList",
+                key: input.key,
+                items: input.value,
+                expect: input.expect,
+              },
+      });
+    },
+  );
+  app.patch<{ Params: { slug: string } }>(
     "/api/topics/:slug/meta",
     async (request) => {
       const note = topic(request.params.slug);

@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { catalogue, topicRow } from "@synapse/core/view";
-import { openState } from "./db/index";
+import { backupState, openState } from "./db/index";
 import { projectDir, type Config } from "./config";
 import { secure } from "./security";
 import { Workspace } from "./vault/workspace";
@@ -347,6 +347,25 @@ function registerRead(
       (issue) => !severity || issue.severity === severity,
     );
   });
+  app.get("/api/settings", () => ({
+    idleMinutes: config.session.idleMinutes,
+    timezone: config.timezone,
+    network: config.network,
+    maxUploadBytes: config.attachments.maxUploadBytes,
+    detached: state.db
+      .prepare(
+        "SELECT title,deleted_at FROM node_identity WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC",
+      )
+      .all(),
+    changes: state.db
+      .prepare(
+        "SELECT title,state,created_at FROM change_set ORDER BY created_at DESC LIMIT 50",
+      )
+      .all(),
+  }));
+  app.post("/api/settings/backup", () => ({
+    path: backupState(state.db, config),
+  }));
   app.post("/api/admin/reindex", async () => {
     await work.refresh();
     return { indexVersion: work.version };

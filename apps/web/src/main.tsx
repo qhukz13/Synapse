@@ -1,3 +1,4 @@
+import { PropertyEditor } from "./PropertyEditor";
 import Statistics from "./Statistics";
 import { vocabulary, confirmTransition } from "@synapse/core/status";
 import { createRoot } from "react-dom/client";
@@ -30,6 +31,7 @@ import {
   Search,
   ShieldCheck,
   Clock3,
+  Settings,
   ChartColumn,
   LayoutDashboard,
   BookmarkCheck,
@@ -76,6 +78,157 @@ const summary = () =>
       personalNotesRoot: string;
     }
   >("index/summary");
+function applyReading() {
+  const root = document.documentElement;
+  root.dataset.theme =
+    localStorage.getItem("synapse.theme") === "light" ? "light" : "dark";
+  root.style.setProperty(
+    "--reading-size",
+    Math.min(
+      22,
+      Math.max(14, Number(localStorage.getItem("synapse.size")) || 16),
+    ) + "px",
+  );
+  root.style.setProperty(
+    "--font-reading",
+    localStorage.getItem("synapse.font") === "serif"
+      ? "var(--font-serif-reading)"
+      : "var(--font-ui)",
+  );
+}
+applyReading();
+function Preferences() {
+  const catalog = summary();
+  const settings = query<{
+    idleMinutes: number;
+    timezone: string;
+    maxUploadBytes: number;
+    network: { linkChecker: boolean; linkPreviews: boolean };
+    detached: { title: string; deleted_at: number }[];
+    changes: { title: string; state: string; created_at: number }[];
+  }>("settings");
+  const roots = query<AttachmentRoot[]>("attachments/roots");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function run(backup: boolean) {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        backup ? "/api/settings/backup" : "/api/admin/reindex",
+        {
+          method: "POST",
+          headers: { "x-synapse": "1", "content-type": "application/json" },
+          body: "{}",
+        },
+      );
+      const result = await res.json();
+      if (!res.ok) throw Error(result.message);
+      setMessage(
+        backup ? "Database backup saved to " + result.path : "Vault reindexed.",
+      );
+      await client.invalidateQueries();
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Operation failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const info = settings.data;
+  return (
+    <div className="preferences">
+      <h1>Settings</h1>
+      <h2>Reading</h2>
+      <div className="view-controls">
+        {[
+          ["theme", "Theme", ["dark", "light"]],
+          ["font", "Reading font", ["sans", "serif"]],
+          [
+            "size",
+            "Text size",
+            ["14", "15", "16", "17", "18", "19", "20", "21", "22"],
+          ],
+        ].map(([key, label, options]) => (
+          <label key={String(key)}>
+            {String(label)}
+            <select
+              defaultValue={
+                localStorage.getItem("synapse." + key) ??
+                (key === "size" ? "16" : undefined)
+              }
+              onChange={(event) => {
+                localStorage.setItem("synapse." + key, event.target.value);
+                applyReading();
+              }}
+            >
+              {(options as string[]).map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      <div className="synapse-reader">
+        Preview your reading preferences here.
+      </div>
+      <h2>Vault</h2>
+      <p>
+        {catalog.data?.vaultPath} ·{" "}
+        {catalog.data?.writeEnabled ? "Editing enabled" : "Read-only"}
+      </p>
+      <p>Personal notes · {catalog.data?.personalNotesRoot}</p>
+      <div className="view-controls">
+        <button disabled={busy} onClick={() => void run(false)}>
+          Reindex vault
+        </button>
+        <button disabled={busy} onClick={() => void run(true)}>
+          Back up database
+        </button>
+      </div>
+      <p role="status">{message}</p>
+      {settings.error && <p role="alert">{settings.error.message}</p>}
+      {info && (
+        <>
+          <h2>Local configuration</h2>
+          <p>
+            Change these settings in synapse.config.json and restart Synapse.
+          </p>
+          <p>
+            Auto-pause after {info.idleMinutes} minutes · Midnight boundary in{" "}
+            {info.timezone} time
+          </p>
+          <p>
+            Upload limit {formatBytes(info.maxUploadBytes)} · Link previews{" "}
+            {info.network.linkPreviews ? "enabled" : "off"} · Link checks{" "}
+            {info.network.linkChecker ? "enabled" : "off"}
+          </p>
+          <h3>Attachment locations</h3>
+          {roots.data?.map((r) => (
+            <p key={r.id}>
+              {r.id} · {r.path}
+            </p>
+          ))}
+          <details>
+            <summary>Detached records ({info.detached.length})</summary>
+            {info.detached.map((r, i) => (
+              <p key={i}>
+                {r.title} · {new Date(r.deleted_at).toLocaleString()}
+              </p>
+            ))}
+          </details>
+          <details>
+            <summary>Recent change sets ({info.changes.length})</summary>
+            {info.changes.map((r, i) => (
+              <p key={i}>
+                {r.title} · {r.state} ·{" "}
+                {new Date(r.created_at).toLocaleString()}
+              </p>
+            ))}
+          </details>
+        </>
+      )}
+    </div>
+  );
+}
 function Layout() {
   const navigate = useNavigate();
   useEffect(() => {
@@ -139,6 +292,10 @@ function Layout() {
         <Link to="/health">
           <ShieldCheck />
           Vault Health
+        </Link>
+        <Link to="/settings">
+          <Settings />
+          Settings
         </Link>
       </nav>
       <main id="workspace">
@@ -3761,6 +3918,16 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 function Reader() {
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    const exit = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFocus(false);
+    };
+    document.addEventListener("keydown", exit);
+    return () => document.removeEventListener("keydown", exit);
+  }, [focus]);
+
   const { slug } = useParams({ from: "/t/$slug" }),
     data = summary(),
     note = query<Topic & { body: string; checkboxHash: string | null }>(
@@ -3826,6 +3993,12 @@ function Reader() {
   };
   return (
     <>
+      <div className="reader-tools">
+        <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
+          {focus ? "Exit focus" : "Focus mode"}
+        </button>
+        <a href="#lesson-content">Read lesson</a>
+      </div>
       <div className="crumb reader-crumb">
         <span>
           <Link to="/roadmap/tree">Learning path</Link>
@@ -3866,7 +4039,10 @@ function Reader() {
           Metadata issue on line {n.fm.line}. {n.fm.error}
         </p>
       )}
-      <Properties key={slug} note={n} topics={data.data?.topics ?? []} />
+      {data.data?.writeEnabled && n.kind !== "note" && !n.fm.error && (
+        <PropertyEditor key={"edit-"+slug} note={n} catalog={data.data} />
+      )}
+      <Properties key={"properties-"+slug} note={n} topics={data.data?.topics ?? []} />
       {prereqs &&
         (["met", "unmet", "laterInPath", "missing"] as const).some(
           (key) => prereqs[key].length > 0,
@@ -4004,7 +4180,9 @@ function Reader() {
         writable={data.data?.writeEnabled === true}
       />
       <Suspense fallback={<p role="status">Rendering note…</p>}>
-        <MarkdownView source={n.body} resolveLink={resolveLink} />
+        <div id="lesson-content">
+          <MarkdownView source={n.body} resolveLink={resolveLink} />
+        </div>
       </Suspense>
     </>
   );
@@ -4032,6 +4210,7 @@ function EditTopic() {
       </Link>
       <Suspense fallback={<p role="status">Loading editor…</p>}>
         <Editor
+          file={JSON.stringify([settings.data?.vaultPath, topic.path])}
           key={slug}
           slug={slug}
           title={topic.title}
@@ -5472,6 +5651,11 @@ const router = createRouter({
       getParentRoute: () => root,
       path: "/review",
       component: () => <ReviewQueuePanel full />,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/settings",
+      component: Preferences,
     }),
     createRoute({
       getParentRoute: () => root,
