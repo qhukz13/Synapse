@@ -157,3 +157,41 @@ it("unions overlapping intervals and uses the same local day for the streak and 
     (await ctx.app.inject({ url: "/api/stats/streak", headers })).json(),
   ).toMatchObject({ longest: 1, thresholdMs: 600000 });
 });
+it("changes review dates and only schedules explicit follow-ups", async () => {
+  const add = await ctx.app.inject({
+    method: "POST",
+    url: "/api/reviews",
+    headers,
+    payload: { slug: "vectors" },
+  });
+  expect(add.statusCode).toBe(201);
+  const url = "/api/reviews/" + add.json().id;
+  expect(
+    (
+      await ctx.app.inject({
+        method: "PATCH",
+        url,
+        headers,
+        payload: { dueDate: "2028-02-29" },
+      })
+    ).statusCode,
+  ).toBe(200);
+  const finish = (nextDueDate: string) =>
+    ctx.app.inject({
+      method: "POST",
+      url: url + "/complete",
+      headers,
+      payload: { nextDueDate },
+    });
+  expect((await finish("2029-02-29")).statusCode).toBe(422);
+  const queue = async () =>
+    (await ctx.app.inject({ url: "/api/reviews", headers })).json();
+  expect(await queue()).toMatchObject([
+    { id: add.json().id, dueDate: "2028-02-29" },
+  ]);
+  expect((await finish("2029-03-01")).statusCode).toBe(200);
+  expect(await queue()).toMatchObject([
+    { slug: "vectors", dueDate: "2029-03-01" },
+  ]);
+  expect((await queue())[0].id).not.toBe(add.json().id);
+});

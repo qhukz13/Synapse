@@ -124,6 +124,10 @@ function Layout() {
         <Link to="/notes">
           <FileText /> Personal notes
         </Link>
+        <Link to="/review">
+          <BookmarkCheck />
+          Review
+        </Link>
         <Link to="/stats">
           <ChartColumn /> Statistics
         </Link>
@@ -1380,7 +1384,6 @@ function Dashboard() {
         </Link>
       )}
       <div className="dashboard-grid">
-        <ReviewQueuePanel />
         <section className="dashboard-panel dash-continue">
           <div className="panel-kicker">PICK UP WHERE YOU LEFT OFF</div>
           <h2>Continue learning</h2>
@@ -1534,6 +1537,7 @@ function Dashboard() {
             </p>
           )}
         </section>
+        <ReviewQueuePanel />
         <section className="dashboard-panel dash-progress">
           <div className="panel-heading">
             <div>
@@ -1750,7 +1754,116 @@ type ReviewItem = {
   dueDate: string | null;
   reason: string | null;
 };
-function ReviewQueuePanel() {
+function ReviewScreen() {
+  const { itemId } = useParams({ from: "/review/$itemId" });
+  return <ReviewQueuePanel full itemId={itemId} />;
+}
+function Recall({ item }: { item: ReviewItem }) {
+  const topic = query<Topic & { body: string }>(
+    "topics/" + encodeURIComponent(item.slug),
+  );
+  const notes = query<PersonalNoteRow[]>(
+    "personal-notes?aboutSlug=" + encodeURIComponent(item.slug),
+  );
+  const region = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function reveal(e: KeyboardEvent) {
+      if (
+        e.code !== "Space" ||
+        e.repeat ||
+        e.target !== document.body ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const next = region.current?.querySelector<HTMLDetailsElement>(
+        "details:not([open])",
+      );
+      if (next) {
+        e.preventDefault();
+        next.open = true;
+        next.scrollIntoView({ block: "start" });
+      }
+    }
+    window.addEventListener("keydown", reveal);
+    return () => window.removeEventListener("keydown", reveal);
+  }, []);
+  const n = topic.data;
+  if (!n)
+    return <p role="status">{topic.error?.message ?? "Loading prompts…"}</p>;
+  const sections = n.sections.length
+    ? n.sections
+    : [
+        {
+          title: n.title,
+          start: n.fm.bodyStart,
+          end: n.fm.bodyStart + n.body.length,
+        },
+      ];
+  return (
+    <article>
+      <h1>{n.title}</h1>
+      <p>Recall each section, then press Space to reveal the next answer.</p>
+      <div ref={region}>
+        {sections.map((section) => (
+          <details key={section.start} className="recall-prompt">
+            <summary>Explain {section.title}</summary>
+            <Suspense fallback={<p>Loading…</p>}>
+              <MarkdownView
+                source={n.body.slice(
+                  section.start - n.fm.bodyStart,
+                  section.end - n.fm.bodyStart,
+                )}
+                resolveLink={(target) => {
+                  const link = n.links.find((l) => l.target === target);
+                  return link?.slug
+                    ? "/t/" + encodeURIComponent(link.slug)
+                    : undefined;
+                }}
+              />
+            </Suspense>
+          </details>
+        ))}
+      </div>
+      <details>
+        <summary>Personal notes ({notes.data?.length ?? 0})</summary>
+        {notes.data?.map((note) => (
+          <p key={note.slug}>
+            <Link to="/notes/$slug" params={{ slug: note.slug }}>
+              {note.title}
+            </Link>{" "}
+            · {note.snippet}
+          </p>
+        ))}
+      </details>
+      <Link to="/review">Skip and return to queue</Link>
+    </article>
+  );
+}
+function ReviewQueuePanel({
+  full = false,
+  itemId,
+}: {
+  full?: boolean;
+  itemId?: string;
+}) {
+  const navigate = useNavigate();
+  const catalog = summary();
+  const [choice, choose] = useState("");
+  const [active, setActive] = useState<ReviewItem | null>(null);
+  const [busy, setBusy] = useState(false);
+  const today = query<{ today: string }>("stats/study", true, 30000).data
+    ?.today;
+  const bucket = (item: ReviewItem) =>
+    !item.dueDate
+      ? "Undated"
+      : !today
+        ? "Scheduled"
+        : item.dueDate < today
+          ? "Overdue"
+          : item.dueDate === today
+            ? "Today"
+            : "Upcoming";
+
   const queue = query<ReviewItem[]>("reviews");
   const history = query<
     {
@@ -1763,18 +1876,32 @@ function ReviewQueuePanel() {
     }[]
   >("reviews?history=true");
   const [error, setError] = useState("");
-  const update = async (id: string, action: "complete" | "remove") => {
+  const update = async (
+    id: string,
+    action: "complete" | "remove" | "edit",
+    payload: Record<string, unknown> = {},
+  ) => {
+    if (busy) return;
+    setBusy(true);
     setError("");
     try {
       const response = await fetch(
         `/api/reviews/${encodeURIComponent(id)}${action === "complete" ? "/complete" : ""}`,
         {
-          method: action === "complete" ? "POST" : "DELETE",
+          method:
+            action === "edit"
+              ? "PATCH"
+              : action === "complete"
+                ? "POST"
+                : "DELETE",
           headers: { "x-synapse": "1", "content-type": "application/json" },
-          body: JSON.stringify({}),
+          body: JSON.stringify(payload),
         },
       );
       if (!response.ok) throw Error("Could not update the review queue.");
+      setActive(null);
+      if (itemId) void navigate({ to: "/review" });
+      void client.invalidateQueries({ queryKey: ["stats"] });
       await client.invalidateQueries({ queryKey: ["reviews"] });
       await client.invalidateQueries({ queryKey: ["reviews?history=true"] });
     } catch (cause) {
@@ -1783,48 +1910,193 @@ function ReviewQueuePanel() {
           ? cause.message
           : "Could not update the review queue.",
       );
+    } finally {
+      setBusy(false);
     }
   };
   return (
     <section className="dashboard-panel dash-reviews">
+      {itemId && queue.data && !queue.data.some((r) => r.id === itemId) && (
+        <p>
+          This review has closed. <Link to="/review">Back to queue</Link>
+        </p>
+      )}
       <div className="panel-heading">
         <div>
           <div className="panel-kicker">MANUAL REVIEWS</div>
-          <h2>Review queue</h2>
+          {itemId ? null : full ? <h1>Review queue</h1> : <h2>Review queue</h2>}
         </div>
-        <span>{queue.data?.length ?? 0} queued</span>
+        {!full && (
+          <Link to="/review">All reviews ({queue.data?.length ?? 0})</Link>
+        )}
       </div>
+      {full && !itemId && (
+        <details>
+          <summary>Add topic</summary>
+          <p>Topics enter this queue only when you add them.</p>
+          <select
+            aria-label="Choose a review topic"
+            value={choice}
+            onChange={(event) => choose(event.target.value)}
+          >
+            <option value="">Choose a topic</option>
+            {catalog.data?.topics
+              .filter(
+                (t) =>
+                  t.kind !== "note" &&
+                  !queue.data?.some((r) => r.slug === t.slug),
+              )
+              .map((t) => (
+                <option key={t.slug} value={t.slug}>
+                  {t.title}
+                </option>
+              ))}
+          </select>
+          {choice && <TopicReviewAction key={choice} slug={choice} />}
+        </details>
+      )}
       {queue.error ? <p role="alert">{queue.error.message}</p> : null}
       {error && <p role="alert">{error}</p>}
+      {active && (
+        <dialog
+          onKeyDown={(event) => {
+            if (
+              /^[123]$/.test(event.key) &&
+              !(event.target instanceof HTMLTextAreaElement) &&
+              !(event.target instanceof HTMLInputElement)
+            ) {
+              const select = event.currentTarget.querySelector("select");
+              if (select) {
+                event.preventDefault();
+                select.value = event.key;
+              }
+            }
+          }}
+          className="finish-session-dialog review-dialog"
+          aria-label="Complete review"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={(e) => {
+            if (busy) e.preventDefault();
+            else setActive(null);
+          }}
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              void update(active.id, "complete", {
+                confidence: Number(form.get("confidence")) || null,
+                note: form.get("note") || null,
+                nextDueDate: form.get("next") || null,
+              });
+            }}
+          >
+            <h2>{active.title}</h2>
+            <label>
+              Confidence
+              <select name="confidence">
+                <option value="">Skip rating</option>
+                <option value="1">Shaky</option>
+                <option value="2">Okay</option>
+                <option value="3">Solid</option>
+              </select>
+            </label>
+            <label>
+              Review note
+              <textarea name="note" maxLength={2000} />
+            </label>
+            <label>
+              Review again on
+              <input type="date" name="next" />
+            </label>
+            <small>
+              Leave the date blank to finish without scheduling another review.
+            </small>
+            {error && <p role="alert">{error}</p>}
+            <div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setActive(null)}
+              >
+                Cancel
+              </button>
+              <button disabled={busy}>Save review</button>
+            </div>
+          </form>
+        </dialog>
+      )}
+      {itemId &&
+        queue.data?.map((item) =>
+          item.id === itemId ? <Recall item={item} key={item.id} /> : null,
+        )}
       {queue.data?.length ? (
         <ul className="review-queue-list">
-          {queue.data.map((item) => (
-            <li key={item.id}>
-              <div>
-                <Link to="/t/$slug" params={{ slug: item.slug }}>
-                  {item.title}
-                </Link>
-                <small>
-                  {item.dueDate ? `Review on ${item.dueDate}` : "No date set"}
-                  {item.reason ? ` · ${item.reason}` : ""}
-                </small>
-              </div>
-              <div>
-                <button
-                  type="button"
-                  onClick={() => void update(item.id, "complete")}
-                >
-                  Complete
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void update(item.id, "remove")}
-                >
-                  Remove
-                </button>
-              </div>
-            </li>
-          ))}
+          {queue.data
+            .filter((r) => !itemId || r.id === itemId)
+            .slice(0, full ? undefined : 5)
+            .map((item, i) => (
+              <li key={item.id}>
+                <div>
+                  {(!i || bucket(queue.data[i - 1]!) !== bucket(item)) && (
+                    <strong className="review-section">{bucket(item)}</strong>
+                  )}
+                  <Link to="/t/$slug" params={{ slug: item.slug }}>
+                    {item.title}
+                  </Link>
+                  <small>
+                    {item.dueDate ? `Review on ${item.dueDate}` : "No date set"}
+                    {item.reason ? ` · ${item.reason}` : ""}
+                  </small>
+                  {!itemId && (
+                    <Link to="/review/$itemId" params={{ itemId: item.id }}>
+                      Start review
+                    </Link>
+                  )}
+                  <details>
+                    <summary>Change date</summary>
+                    <form
+                      key={item.dueDate}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void update(item.id, "edit", {
+                          dueDate:
+                            new FormData(event.currentTarget).get("date") ||
+                            null,
+                        });
+                      }}
+                    >
+                      <input
+                        aria-label="Review date"
+                        name="date"
+                        type="date"
+                        defaultValue={item.dueDate ?? ""}
+                      />
+                      <button disabled={busy}>Save date</button>
+                    </form>
+                  </details>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setActive(item);
+                    }}
+                  >
+                    Complete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void update(item.id, "remove")}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
         </ul>
       ) : (
         <p>No topics are scheduled for manual review.</p>
@@ -1833,7 +2105,7 @@ function ReviewQueuePanel() {
         <details className="review-history">
           <summary>Recent review history</summary>
           <ul>
-            {history.data.slice(0, 8).map((item) => (
+            {history.data.slice(0, full ? undefined : 8).map((item) => (
               <li key={item.id}>
                 <Link to="/t/$slug" params={{ slug: item.slug }}>
                   {item.title}
@@ -2296,6 +2568,10 @@ function RoadmapGraph() {
               {selectedTopic.status.value || "Not tracked"}
             </small>
             <h2>{selectedTopic.title}</h2>
+            <TopicReviewAction
+              key={selectedTopic.slug}
+              slug={selectedTopic.slug}
+            />
             <p>{selectedTopic.about || selectedTopic.path}</p>
             <h3>Prerequisites</h3>
             {!selectedStatus?.met.length &&
@@ -3483,7 +3759,7 @@ function Reader() {
       <header>
         {!hasLeadingHeading && <h1>{n.heading || n.title}</h1>}
         <TopicSessionAction slug={slug} />
-        <TopicReviewAction slug={slug} />
+        <TopicReviewAction key={slug} slug={slug} />
         <p>
           {[
             n.domain,
@@ -5082,6 +5358,16 @@ const router = createRouter({
       getParentRoute: () => root,
       path: "/health",
       component: Health,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/review/$itemId",
+      component: ReviewScreen,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/review",
+      component: () => <ReviewQueuePanel full />,
     }),
     createRoute({
       getParentRoute: () => root,

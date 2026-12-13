@@ -253,12 +253,28 @@ test("queues, completes, and records a manual topic review", async ({
   await expect(
     reviews.getByRole("link", { name: "Linear Regression" }),
   ).toBeVisible();
+  await reviews.getByText("Change date").click();
+  await reviews.getByLabel("Review date", { exact: true }).fill("2026-12-10");
+  await reviews.getByRole("button", { name: "Save date" }).click();
+  await expect(reviews).toContainText("2026-12-10");
+  await reviews.getByRole("link", { name: "Start review" }).click();
+  await expect(page.getByText("Explain Model")).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.locator(".recall-prompt[open]").first()).toBeVisible();
   await reviews.getByRole("button", { name: "Complete" }).click();
+  await page.getByLabel("Confidence").selectOption("3");
+  await page.getByLabel("Review note").fill("Recall verified");
+  await page.getByLabel("Review again on").fill("2027-01-15");
+  await page.getByRole("button", { name: "Save review" }).click();
+  await expect(reviews.locator(".review-queue-list")).toContainText(
+    "2027-01-15",
+  );
+  await reviews.getByRole("button", { name: "Remove" }).click();
   await expect(reviews).toContainText(
     "No topics are scheduled for manual review.",
   );
   await reviews.getByText("Recent review history").click();
-  await expect(reviews).toContainText("Linear Regression");
+  await expect(reviews).toContainText("Recall verified");
 });
 
 test("finds and confirms a moved attachment reference", async ({

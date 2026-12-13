@@ -3,19 +3,17 @@ import { z } from "zod";
 import type { Context } from "../app";
 import { transaction } from "../db/transaction";
 
+const reviewDate = z.iso.date().nullable();
 const reviewInput = z
   .object({
     slug: z.string().min(1),
-    dueDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .nullable()
-      .optional(),
+    dueDate: reviewDate.optional(),
     reason: z.string().trim().max(500).nullable().optional(),
   })
   .strict();
 const completionInput = z
   .object({
+    nextDueDate: reviewDate.optional(),
     confidence: z.number().int().min(1).max(3).nullable().optional(),
     note: z.string().trim().max(2000).nullable().optional(),
   })
@@ -38,7 +36,7 @@ export function registerReviews({ app, state, topic, nid }: Context) {
     }
     return state.db
       .prepare(
-      `SELECT r.id,r.due_date AS dueDate,r.reason,r.created_at AS createdAt,i.slug,i.title,i.kind
+        `SELECT r.id,r.due_date AS dueDate,r.reason,r.created_at AS createdAt,i.slug,i.title,i.kind
        FROM review_item r JOIN node_identity i ON i.nid=r.nid WHERE r.state='queued'
        ORDER BY CASE WHEN r.due_date IS NULL THEN 1 ELSE 0 END,r.due_date,r.created_at`,
       )
@@ -49,16 +47,6 @@ export function registerReviews({ app, state, topic, nid }: Context) {
     const input = reviewInput.parse(request.body);
     const item = topic(input.slug);
     const id = nid(item.slug);
-    if (input.dueDate) {
-      const date = new Date(`${input.dueDate}T00:00:00Z`);
-      if (
-        !Number.isFinite(date.getTime()) ||
-        date.toISOString().slice(0, 10) !== input.dueDate
-      )
-        throw Object.assign(new Error("Choose a valid review date."), {
-          statusCode: 422,
-        });
-    }
     const existing = state.db
       .prepare("SELECT id FROM review_item WHERE nid=? AND state='queued'")
       .get(id) as { id: string } | undefined;
@@ -91,6 +79,23 @@ export function registerReviews({ app, state, topic, nid }: Context) {
     };
   });
 
+  app.patch<{ Params: { id: string } }>(
+    "/api/reviews/:id",
+    (request, reply) => {
+      const { dueDate } = z
+        .object({ dueDate: reviewDate })
+        .strict()
+        .parse(request.body);
+      const result = state.db
+        .prepare(
+          "UPDATE review_item SET due_date=? WHERE id=? AND state='queued'",
+        )
+        .run(dueDate, request.params.id);
+      if (result.changes !== 1)
+        return reply.code(404).send({ message: "Queued review not found." });
+      return { dueDate };
+    },
+  );
   app.delete<{ Params: { id: string } }>(
     "/api/reviews/:id",
     (request, reply) => {
@@ -120,11 +125,15 @@ export function registerReviews({ app, state, topic, nid }: Context) {
         });
       const completedAt = Date.now();
       transaction(state.db, () => {
-        state.db
+        const updated = state.db
           .prepare(
             "UPDATE review_item SET state='completed',closed_at=? WHERE id=? AND state='queued'",
           )
           .run(completedAt, request.params.id);
+        if (updated.changes !== 1)
+          throw Object.assign(Error("Review already closed."), {
+            statusCode: 409,
+          });
         state.db
           .prepare(
             "INSERT INTO review_log(review_item_id,nid,completed_at,confidence,note) VALUES(?,?,?,?,?)",
@@ -134,8 +143,14 @@ export function registerReviews({ app, state, topic, nid }: Context) {
             review.nid,
             completedAt,
             input.confidence ?? null,
-            input.note ?? null,
+            input.note || null,
           );
+        if (input.nextDueDate)
+          state.db
+            .prepare(
+              "INSERT INTO review_item(id,nid,state,due_date,created_at) VALUES(?,?,'queued',?,?)",
+            )
+            .run(randomUUID(), review.nid, input.nextDueDate, completedAt);
       });
       reply.code(200);
       return { id: request.params.id, completedAt };

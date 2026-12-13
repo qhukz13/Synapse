@@ -47,7 +47,7 @@ The reader shows the active vault path and access mode. Each topic displays its 
 
 ## Remaining work
 
-M8 still needs richer note navigation/preview and broader review of exercise behavior against the curriculum. M7 still needs broader AC12 restart/backup acceptance and fuller activity coverage for external edits. The dashboard still needs recommendation refinements. M9 still needs non-exact content-match suggestions and notebook-aware rendering. M11 still needs review completion controls for optional confidence, notes and an explicitly chosen next date. M12–M13 responsive, performance, accessibility and release acceptance remain.
+M8 still needs richer note navigation/preview and broader review of exercise behavior against the curriculum. M7 still needs broader AC12 restart/backup acceptance and fuller activity coverage for external edits. The dashboard still needs recommendation refinements. M9 still needs non-exact content-match suggestions and notebook-aware rendering. Review badges and date presets remain outstanding. M12–M13 responsive, performance, accessibility and release acceptance remain.
 
 Recent M8 commits: `8e41d49` practice tracking, `d7611f3` note lifecycle, `ce029d4` Markdown excerpts, and `a2b498c` practice library, global draggable quick note and dashboard date-boundary fix. M9 reference routing is `40e77ed`; managed import and deduplication is `2fddd97`; exact-match relinking is `94171ae`; copy-from-reference is `8eff5c7`. The M10 graph is b90925a. Attachment maintenance and previews are 05e29f1 and b639801. Manual reviews are 8d06b42.
 
@@ -74,4 +74,10 @@ The timer polls for another tab’s state. Web Locks elect one heartbeat leader 
 
 The Statistics page at /stats uses the session service for local daily totals and streaks. It includes a Monday-first calendar, weekly time, recorded completion transitions, completed reviews, focus by stage/domain/topic and ended session lengths. CSV includes all recorded time in milliseconds and event counts. Each chart has a data table. Historical focus uses current curriculum groupings. Weekly rows include weeks with activity.
 
-156 tests passed, including overlapping segments at the ten-minute threshold. The focused Chromium statistics workflow passed at desktop, medium and compact sizes. TypeScript and lint passed. Next, finish the review completion dialog and verify the full browser suite.
+156 tests passed, including overlapping segments at the ten-minute threshold. The focused Chromium statistics workflow passed at desktop, medium and compact sizes. TypeScript and lint passed. Statistics shipped in ab4c5c6.
+
+## M11 review workflow
+
+The dashboard shows five queued topics and links to /review. Learners can add topics from the queue, graph or reader, edit dates, and open /review/$itemId for recall from parsed Markdown sections. Space reveals the next section. Completion records optional confidence and a note, with a new queue item only for an explicitly chosen follow-up date. SQLite commits the completion and follow-up together.
+
+157 unit and integration checks passed. All 54 Chromium checks passed before the recall screen was added. The expanded recall and date-edit workflow then passed at all three viewport sizes. Next work includes review badges, date presets, and narrow-screen navigation polish. The history API returns at most 100 completions.

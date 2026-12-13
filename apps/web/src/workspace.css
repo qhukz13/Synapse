@@ -2057,3 +2057,55 @@ summary small {
     margin: 12px 0 180px auto;
   }
 }
+.review-section {
+  display: block;
+  color: var(--accent);
+  font-size: 0.8rem;
+  margin-bottom: 5px;
+}
+.review-dialog label {
+  display: grid;
+  gap: 6px;
+}
+.review-dialog select,
+.review-dialog input,
+.review-queue-list input {
+  background: var(--bg-1);
+  color: var(--fg-1);
+  padding: 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  margin: 0;
+  max-width: 100%;
+}
+.review-queue-list li {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.review-queue-list summary {
+  font-size: 0.8rem;
+  color: var(--fg-3);
+}
+
+.dash-reviews select {
+  max-width: 100%;
+  padding: 8px;
+  color: var(--fg-1);
+  background: var(--bg-2);
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+}
+.recall-prompt {
+  border-top: 1px solid var(--border-1);
+  padding: 10px 0;
+}
+.recall-prompt summary {
+  color: var(--accent);
+}
+.dash-reviews article {
+  max-width: 72ch;
+  margin: auto;
+}
+.review-queue-list li > div:first-child > a {
+  display: block;
+}
