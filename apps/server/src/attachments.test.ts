@@ -630,3 +630,38 @@ it("streams uploads larger than the default JSON body limit", async () => {
   expect(response.statusCode).toBe(200);
   expect(response.json().size).toBe(9 * 1024 * 1024);
 });
+
+it("retains conflicting trash bytes and reconciles interrupted moves", async () => {
+  const { app } = await setup();
+  await app.app.ready();
+  const bytes = "isolated document";
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  const rel = join(
+    "attachments",
+    "blobs",
+    sha.slice(0, 2),
+    sha.slice(2, 4),
+    sha,
+  );
+  const source = join(app.config.dataDir, rel);
+  const trash = join(app.config.dataDir, "attachments", "trash", sha);
+  await mkdir(join(source, ".."), { recursive: true });
+  await writeFile(source, bytes);
+  await writeFile(trash, "different bytes");
+  app.state.db
+    .prepare(
+      "INSERT INTO attachment_blob(sha256,size,stored_rel,created_at,trashed_at) VALUES(?,?,?,?,?)",
+    )
+    .run(sha, bytes.length, rel, 1, 2);
+  await cleanupManagedAttachments(app.config, app.state);
+  expect(await readFile(source, "utf8")).toBe(bytes);
+  expect(await readFile(trash, "utf8")).toBe("different bytes");
+  await rm(trash);
+  await rename(source, trash);
+  await cleanupManagedAttachments(app.config, app.state, 100);
+  expect(
+    app.state.db
+      .prepare("SELECT stored_rel FROM attachment_blob WHERE sha256=?")
+      .get(sha)?.stored_rel,
+  ).toBe(join("attachments", "trash", sha));
+});

@@ -128,9 +128,20 @@ export async function cleanupManagedAttachments(
     const expected =
       blob.stored_rel === blobRel || blob.stored_rel === trashRel;
     if (!expected) continue;
+    // Healthy active files need no reconciliation. Avoid hashing the entire library at startup.
+    if (
+      blob.refs > 0 &&
+      blob.trashed_at === null &&
+      blob.stored_rel === blobRel &&
+      !(await exists(join(config.dataDir, trashRel)))
+    )
+      continue;
     const blobValid = await inspect(config.dataDir, blobRel, blob);
     const trashValid = await inspect(config.dataDir, trashRel, blob);
 
+    // A conflicting destination must never be treated as an empty slot.
+    if (!trashValid && (await exists(join(config.dataDir, trashRel)))) continue;
+    if (!blobValid && (await exists(join(config.dataDir, blobRel)))) continue;
     if (blob.refs > 0) {
       if (trashValid && !blobValid) {
         const blobPath = join(config.dataDir, blobRel);
@@ -171,8 +182,11 @@ export async function cleanupManagedAttachments(
       });
       continue;
     }
-    if (blobValid && trashValid) {
-      await unlink(join(config.dataDir, blobRel));
+    if (
+      trashValid &&
+      (blobValid || blob.stored_rel !== trashRel || blob.trashed_at === null)
+    ) {
+      if (blobValid) await unlink(join(config.dataDir, blobRel));
       transaction(state.db, () => {
         state.db
           .prepare(
