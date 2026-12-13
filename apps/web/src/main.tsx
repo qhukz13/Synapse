@@ -1,3 +1,4 @@
+import Statistics from "./Statistics";
 import { vocabulary, confirmTransition } from "@synapse/core/status";
 import { createRoot } from "react-dom/client";
 import {
@@ -29,6 +30,7 @@ import {
   Search,
   ShieldCheck,
   Clock3,
+  ChartColumn,
   LayoutDashboard,
   BookmarkCheck,
   ArrowRight,
@@ -121,6 +123,9 @@ function Layout() {
         </Link>
         <Link to="/notes">
           <FileText /> Personal notes
+        </Link>
+        <Link to="/stats">
+          <ChartColumn /> Statistics
         </Link>
         <Link to="/sessions">
           <Clock3 /> Study sessions
@@ -1613,8 +1618,8 @@ function Dashboard() {
               <div className="panel-kicker">LAST 14 DAYS</div>
               <h2>Study time</h2>
             </div>
-            <Link to="/sessions">
-              History <ArrowRight size={14} />
+            <Link to="/stats">
+              Statistics <ArrowRight size={14} />
             </Link>
           </div>
           <div className="study-bars">
@@ -5077,6 +5082,11 @@ const router = createRouter({
       getParentRoute: () => root,
       path: "/health",
       component: Health,
+    }),
+    createRoute({
+      getParentRoute: () => root,
+      path: "/stats",
+      component: Statistics,
     }),
     createRoute({
       getParentRoute: () => root,

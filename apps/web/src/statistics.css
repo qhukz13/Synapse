@@ -1,0 +1,97 @@
+.statistics {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stats-grid,
+.stat-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+.stat-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  color: var(--fg-3);
+}
+.stat-summary strong {
+  display: block;
+  color: var(--fg-1);
+  font: 600 1.4rem var(--font-code);
+}
+.statistics progress {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 7px;
+  margin-top: 14px;
+}
+.statistics p,
+.statistics summary {
+  font-size: 0.84rem;
+  color: var(--fg-3);
+}
+.calendar-scroll {
+  overflow: auto;
+}
+.study-calendar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, 11px);
+  grid-auto-columns: 11px;
+  gap: 3px;
+  padding: 5px 0;
+  width: max-content;
+}
+.study-calendar small {
+  font: 10px var(--font-code);
+}
+.study-calendar span {
+  background: var(--bg-2);
+  border-radius: 2px;
+}
+.study-calendar .qualified {
+  outline: 1px solid var(--fg-1);
+  outline-offset: -1px;
+}
+.stat-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+  font-size: 0.85rem;
+}
+.stat-bar meter {
+  width: 100%;
+  min-width: 0;
+}
+.stat-bar meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.statistics table {
+  width: 100%;
+  text-align: left;
+  font-size: 0.83rem;
+}
+.statistics th,
+.statistics td {
+  padding: 5px;
+  border-bottom: 1px solid var(--border-1);
+}
+.statistics details {
+  max-height: 300px;
+  overflow: auto;
+}
+.statistics select {
+  color: inherit;
+  background: var(--bg-2);
+  padding: 5px;
+  border: 1px solid var(--border-2);
+}
+@media (max-width: 767px) {
+  .studio nav {
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  .studio nav a {
+    min-width: 72px;
+  }
+}

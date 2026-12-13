@@ -1,3 +1,4 @@
+import { registerStats } from "./routes/stats";
 import { registerChangesets } from "./routes/changesets";
 import { registerEditor } from "./routes/editor";
 import { registerNotes } from "./routes/notes";
@@ -58,6 +59,7 @@ export async function createApp(config: Config, dev = false) {
   registerAttachments(ctx);
   registerChangesets(ctx, writer);
   registerSessions(ctx);
+  registerStats(ctx);
   app.get("/api/events", (req, reply) => {
     reply.hijack();
     work.subscribe(reply.raw, Number(req.headers["last-event-id"] ?? 0));

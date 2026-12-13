@@ -128,3 +128,32 @@ it("lets the learner remove a queued review without changing curriculum status",
     ).json().status.value,
   ).toBe(originalStatus);
 });
+
+it("unions overlapping intervals and uses the same local day for the streak and weekly totals", async () => {
+  const start = Date.parse("2025-01-06T12:00Z");
+  const db = ctx.state.db;
+  db.prepare(
+    "INSERT INTO study_session(id,nid,state,started_at,ended_at) VALUES('sample',?,'ended',?,?)",
+  ).run(ctx.nid("linear-regression"), start, start + 600000);
+  const insert = db.prepare(
+    "INSERT INTO session_segment(session_id,started_at,ended_at) VALUES('sample',?,?)",
+  );
+  insert.run(start, start + 400000);
+  insert.run(start + 300000, start + 600000);
+  const stats = (await ctx.app.inject({ url: "/api/stats", headers })).json();
+  expect(stats.dailyMs["2025-01-06"]).toBe(600000);
+  expect(stats.weeks).toContainEqual({
+    key: "2025-01-06",
+    ms: 600000,
+    completed: 0,
+    reviews: 0,
+  });
+  expect(stats.lengths).toEqual([0, 1, 0, 0]);
+  expect(stats.topic).toContainEqual({
+    key: "Linear Regression",
+    value: 600000,
+  });
+  expect(
+    (await ctx.app.inject({ url: "/api/stats/streak", headers })).json(),
+  ).toMatchObject({ longest: 1, thresholdMs: 600000 });
+});

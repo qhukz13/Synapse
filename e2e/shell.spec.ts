@@ -747,3 +747,25 @@ test("reviews a course preview and undoes the approved migration", async ({
   ).toBeVisible();
   await expect(item).toBeVisible();
 });
+
+test("statistics calendar and CSV use recorded days", async ({ page }) => {
+  await page.goto("/stats");
+  await expect(
+    page.getByRole("heading", { name: "Daily study time" }),
+  ).toBeVisible();
+  const cells = page.locator(".study-calendar span");
+  expect(await cells.count()).toBeGreaterThan(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.getByText("View data", { exact: true }).first().click();
+  await expect(page.getByRole("table").first()).toBeVisible();
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const file = await pending;
+  expect(await readFile(await file.path(), "utf8")).toContain(
+    "Completed sessions by length",
+  );
+});

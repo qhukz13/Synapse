@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-M11, manual reviews and analytics. M9 supports references, managed imports, reference-to-managed copying, confirmed exact-match relinking, managed-blob recovery/retention, and safe previews for image/PDF/text resources. Unreferenced blobs move to private trash and are purged after 30 days; interrupted moves and reattachments reconcile at server readiness. The interactive graph view uses the actual prerequisite model, status/domain filters and selected-topic relationship highlights. M8 includes scoped Markdown notes, exercise progress, project step summaries and the draggable global quick-note control. M11 currently has manual review queue and history; broader analytics and later release work remain outstanding.
+M11, manual reviews and analytics. M9 supports references, managed imports, reference-to-managed copying, confirmed exact-match relinking, managed-blob recovery/retention, and safe previews for image/PDF/text resources. Unreferenced blobs move to private trash and are purged after 30 days; interrupted moves and reattachments reconcile at server readiness. The interactive graph view uses the actual prerequisite model, status/domain filters and selected-topic relationship highlights. M8 includes scoped Markdown notes, exercise progress, project step summaries and the draggable global quick-note control. M11 includes manual review history and the Statistics page. Review refinements and release work remain.
 
 ## Implemented
 
@@ -47,9 +47,9 @@ The reader shows the active vault path and access mode. Each topic displays its 
 
 ## Remaining work
 
-M8 still needs richer note navigation/preview and broader review of exercise behavior against the curriculum. M7 still needs broader AC12 restart/backup acceptance and fuller activity coverage for external edits. The dashboard still needs recommendation refinements. M9 still needs non-exact content-match suggestions and notebook-aware rendering. M11 still needs fuller analytics; M12–M13 responsive, performance, accessibility and release acceptance remain.
+M8 still needs richer note navigation/preview and broader review of exercise behavior against the curriculum. M7 still needs broader AC12 restart/backup acceptance and fuller activity coverage for external edits. The dashboard still needs recommendation refinements. M9 still needs non-exact content-match suggestions and notebook-aware rendering. M11 still needs review completion controls for optional confidence, notes and an explicitly chosen next date. M12–M13 responsive, performance, accessibility and release acceptance remain.
 
-Recent M8 commits: `8e41d49` practice tracking, `d7611f3` note lifecycle, `ce029d4` Markdown excerpts, and `a2b498c` practice library, global draggable quick note and dashboard date-boundary fix. M9 reference routing is `40e77ed`; managed import and deduplication is `2fddd97`; exact-match relinking is `94171ae`; copy-from-reference is `8eff5c7`. The M10 graph slice is in the current changes.
+Recent M8 commits: `8e41d49` practice tracking, `d7611f3` note lifecycle, `ce029d4` Markdown excerpts, and `a2b498c` practice library, global draggable quick note and dashboard date-boundary fix. M9 reference routing is `40e77ed`; managed import and deduplication is `2fddd97`; exact-match relinking is `94171ae`; copy-from-reference is `8eff5c7`. The M10 graph is b90925a. Attachment maintenance and previews are 05e29f1 and b639801. Manual reviews are 8d06b42.
 
 ## M6 repair and migration checkpoint
 
@@ -68,3 +68,10 @@ Course migration previews now let the user supply optional difficulty and import
 Session totals derive from explicit active segments. The server monitors heartbeats, records lost-heartbeat time conservatively, auto-pauses idle intervals at the approved backdated point, and permits a one-time restore bounded by the auto-pause time. Restart closes running time at the last heartbeat. The four-hour cap applies to active time. Streak dates use the IANA zone captured in private SQLite state (or the explicitly configured zone); UTC segments are split at local midnight and unioned to avoid double-counting.
 
 The timer polls for another tab’s state. Web Locks elect one heartbeat leader and release the lock on tab close or session state change; waiting tabs retry for handover. BroadcastChannel shares user activity so the leader can see interaction in another tab. A localStorage lease is used when Web Locks are unavailable. Server time remains authoritative. Chromium E2E verifies one heartbeat leader and handover when the leader tab closes.
+
+
+## M11 statistics checkpoint
+
+The Statistics page at /stats uses the session service for local daily totals and streaks. It includes a Monday-first calendar, weekly time, recorded completion transitions, completed reviews, focus by stage/domain/topic and ended session lengths. CSV includes all recorded time in milliseconds and event counts. Each chart has a data table. Historical focus uses current curriculum groupings. Weekly rows include weeks with activity.
+
+156 tests passed, including overlapping segments at the ten-minute threshold. The focused Chromium statistics workflow passed at desktop, medium and compact sizes. TypeScript and lint passed. Next, finish the review completion dialog and verify the full browser suite.
