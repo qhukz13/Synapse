@@ -9,3 +9,7 @@ SQLite creates a backup under `dataDir/backups/database` before upgrading existi
 Vault writes require `allowVaultWrites: true` and an explicit editor save or status action. Use a disposable vault for write testing. For replacements on Linux, the coordinator uses util-linux `exch` when installed to retain and check the displaced file. The fallback uses a final hash check followed by atomic rename. An unrelated process can still intervene between the check and rename on the fallback path.
 
 Each replacement backs up the prior bytes and records a journal entry. Inspect flagged recovery items in Vault Health before making further edits to the affected files. Keep the vault and the full application data directory when investigating a failed write.
+
+The source editor uses one IndexedDB record per editing instance. Records are scoped to the canonical vault path and relative Markdown path. Restoring a stale record presents the disk version for comparison. A successful three-way line merge updates the local editor only. The next explicit save still requires the current disk hash. Overlapping edits require manual resolution. The property endpoint handles one existing scalar or list at a time and uses the write coordinator's expected-value check. Status has its own vocabulary and confirmation rules.
+
+See [Operations](docs/OPERATIONS.md) for a database recovery drill, managed storage and local startup.

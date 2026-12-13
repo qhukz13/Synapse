@@ -2,14 +2,14 @@
 
 ## Current milestone
 
-M11, manual reviews and analytics. M9 supports references, managed imports, reference-to-managed copying, confirmed exact-match relinking, managed-blob recovery/retention, and safe previews for image/PDF/text resources. Unreferenced blobs move to private trash and are purged after 30 days; interrupted moves and reattachments reconcile at server readiness. The interactive graph view uses the actual prerequisite model, status/domain filters and selected-topic relationship highlights. M8 includes scoped Markdown notes, exercise progress, project step summaries and the draggable global quick-note control. M11 includes manual review history and the Statistics page. Review refinements and release work remain.
+M12–M13 functional readiness for redesign planning. Settings, guarded property editing, source draft recovery and focus mode are available. Final visual acceptance belongs after the redesign. Remaining engineering gaps are listed below.
 
 ## Implemented
 
 - M0–M1 established the independent pnpm workspace, portable sample, private fixture workflow and read-only inventory verifier. The curriculum index parses metadata, links, prerequisites, learning order, exercises and health issues.
 - M2 added the local API, watcher, replayable events, stable SQLite identities and contentless search. A socket integration test covers reconnect and replay. URL stability under new duplicate basenames still needs integration.
-- M3–M4 added the responsive reader, Markdown and KaTeX rendering, local search, folder/domain/Learning Path grouping, URL-filtered list, resources and practice displays, library links, and a read-only Vault Health view. The full shell, command palette and all-note browser rendering sweep are pending.
-- M5 added the audited write coordinator, opt-in CodeMirror source editor with preview, guarded status and checkbox actions, conflict comparison, backups, file history, and explicit restore. Draft persistence, automatic three-way merge, the full metadata form, mirror controls and conflict-copy resolution are pending.
+- M3–M4 added the responsive reader, Markdown and KaTeX rendering, local search, folder/domain/Learning Path grouping, URL-filtered list, resources and practice displays, library links, and a read-only Vault Health view. A command palette remains pending.
+- M5 added the audited write coordinator, opt-in CodeMirror source editor with preview, guarded status and checkbox actions, conflict comparison, backups, file history, and explicit restore. IndexedDB stores recoverable source drafts. Independent line edits can be merged for explicit review. Overlaps require manual resolution. Mirror controls and Syncthing conflict-copy resolution remain pending.
 - M7 adds persistent sessions with server-side lifecycle controls, topic association, heartbeat loss and restart recovery, idle auto-pause and bounded restore, an active-time cap, audit history, timezone-aware totals and streaks, a global timer with the ten-minute streak qualification hairline, a session history view, explicit shorten-only corrections for completed intervals, and an end-of-session note dialog. Notes are saved with the session and shown in history. The dashboard includes domain focus time and expandable progress rollups by stage, domain, module/folder, and project status. Corrections are audited; removal requires confirmation and extension is rejected.
 - M10 dashboard foundation: `/` is now a data-backed dashboard; the curriculum tree lives at `/roadmap/tree`. It shows real continue/next suggestions and reasons, status-derived stage progress, measured study/streak data, recent activity, recently modified vault files and health errors. The Resources page lists deduplicated curriculum links, topic associations and a persisted completed/uncompleted toggle. Deterministic recommendation rules are in the pure core and never exclude topics because of prerequisites.
 - M10 roadmap graph: `/roadmap/graph` renders indexed topics and real prerequisite edges in stage columns on a pannable and zoomable React Flow canvas. Search, domain and status filters share the same graph model; selected nodes highlight adjacent edges and show linked prerequisite details, with missing prerequisites represented explicitly. The graph libraries load only on this view; ELK was removed after build analysis showed its bundle was disproportionate to the graph needs. All three viewport E2E flows pass.
@@ -25,7 +25,7 @@ M11, manual reviews and analytics. M9 supports references, managed imports, refe
 
 ## Vault connection and Properties
 
-The reader shows the active vault path and access mode. Each topic displays its parsed frontmatter, including custom fields, and passes the entire original Markdown body to the renderer. The application checkout may use an ignored read-only real-vault configuration. Browser tests use an independently seeded temporary vault. Structured property editing beyond status is pending.
+The reader shows the active vault path and access mode. Each topic displays its parsed frontmatter, including custom fields, and passes the entire original Markdown body to the renderer. The application checkout may use an ignored read-only real-vault configuration. Browser tests use an independently seeded temporary vault. When writes are enabled, existing type, domain, difficulty, importance, tags and prerequisite fields can be edited individually. Unsupported shapes remain visible and editable in source.
 
 ## Verification
 
@@ -47,7 +47,7 @@ The reader shows the active vault path and access mode. Each topic displays its 
 
 ## Remaining work
 
-M8 still needs richer note navigation/preview and broader review of exercise behavior against the curriculum. M7 still needs broader AC12 restart/backup acceptance and fuller activity coverage for external edits. The dashboard still needs recommendation refinements. M9 still needs non-exact content-match suggestions. Review indicators on additional roadmap surfaces remain outstanding. M12–M13 responsive, performance, accessibility and release acceptance remain.
+M8 still needs richer note navigation/preview and broader review of exercise behavior against the curriculum. M7 still needs broader AC12 restart/backup acceptance and fuller activity coverage for external edits. The dashboard still needs recommendation refinements. M9 still needs non-exact content-match suggestions. Review indicators on additional roadmap surfaces remain outstanding. M12–M13 still need final visual acceptance, accessibility and performance audits after redesign, plus complete recovery and settings workflows.
 
 Recent M8 commits: `8e41d49` practice tracking, `d7611f3` note lifecycle, `ce029d4` Markdown excerpts, and `a2b498c` practice library, global draggable quick note and dashboard date-boundary fix. M9 reference routing is `40e77ed`; managed import and deduplication is `2fddd97`; exact-match relinking is `94171ae`; copy-from-reference is `8eff5c7`. The M10 graph is b90925a. Attachment maintenance and previews are 05e29f1 and b639801. Manual reviews are 8d06b42.
 
@@ -87,3 +87,12 @@ The dashboard shows five queued topics and links to /review. Learners can add to
 Library and attachment previews share PDF.js page navigation with local page memory, notebook cells with inert source and sandboxed HTML output, Markdown rendering, syntax highlighting and CSV/TSV tables capped at 500 rows. The text preview limit is 2 MiB including notebook JSON. All 20 real notebooks and eight indexed PDFs opened in the read-only browser sweep. The sweep checked that cells or a PDF canvas appeared, not every output or page. The queue badge counts dated items through today. Date presets use the configured study day and clamp month ends.
 
 158 automated tests passed, with six focused viewer checks and three review checks across Chromium viewport sizes. Remaining work includes responsive navigation, additional conflict recovery checks and release acceptance.
+
+## Redesign baseline
+
+- `618c741` protects conflicting managed trash files. Startup skips redundant hashing of active attachments.
+- `c5b2af2` adds Settings, backup and restore verification, focus mode, per-field metadata edits with prerequisite suggestions and cycle warnings, IndexedDB recovery and explicit three-way merge.
+- The 100-round fixture stress test passed 2,100 checks. The independent real-vault verifier compared 227 files and found zero changes.
+- Settings shows configuration and allows reindexing and SQLite snapshots. Server configuration still uses JSON. Database restoration is offline, as documented in docs/OPERATIONS.md. Browser drafts are per instance. Older recovery entries require explicit removal.
+- Next design work should account for the narrow navigation bar, sticky timer, quick-note position, keyboard focus, reader controls and long filenames. The current mobile navigation scrolls horizontally. Retain the route width tests through the redesign.
+- Final checks passed lint, production build (bundle size warning), 161 Vitest tests with one worker and 66 Chromium tests across three widths. One note lifecycle test exceeded five seconds under concurrent browser load before the full serial rerun. A separate read-only Chromium sweep mounted all 194 Markdown files across compact and desktop widths without page errors or horizontal overflow. It did not check every rendered element for fidelity.

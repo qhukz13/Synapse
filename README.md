@@ -11,3 +11,9 @@ To read your own vault, copy `synapse.config.example.json` to `synapse.config.js
 See [Development](DEVELOPMENT.md), [Testing](TESTING.md) and [Implementation status](IMPLEMENTATION_STATUS.md).
 
 For an isolated editing trial, point the config at a disposable vault and set `allowVaultWrites` to true. Topic pages then expose source editing, status actions, and saved file versions. The first save to an existing file stores its previous bytes under the application data directory.
+
+## Everyday use
+
+Open the dashboard to resume study. The learning path, graph and list share the same Markdown index. Use the topic header to start a timer or choose a review date. In Review, press Space to reveal the next section. Statistics uses the configured local midnight and a ten-minute threshold. The library previews notebooks without running their code.
+
+Settings shows the current vault, access mode, attachment locations and local database backup action. Reading preferences and unsaved editor drafts are local to the browser profile and origin. Use the same host and port when returning to a draft. See [Operations](docs/OPERATIONS.md) for recovery.
